@@ -2,7 +2,27 @@
 
 All notable changes to this project are documented here.
 
-## [1.0.0] - 2026-05-12
+## [0.3.0] - 2026-12-12
+
+### Added
+- `Document.Validate()` checks every rule in the spec's `aeo.schema.json`: required members, the `aeo_version` const, the entity, verification, confidence and audit-mode enums, `uri` and `date` formats, the claim ID pattern, `minItems`, `minLength`, the `freshness_window_days` minimum, and the conditional audit fields for `signature` and `endpoint` mode. It also enforces claim ID uniqueness from SPEC.md 4.4. Errors come back as `*ValidationError` with one `ValidationIssue` (JSON path plus message) per problem. Before this release the SDK parsed documents but did not validate them.
+- For parsed documents, `Validate` also reports what Go's decoder cannot see in typed fields: a claim missing `value` or `predicate`, JSON `null` where the schema does not allow it, and `freshness_window_days: 0`.
+- `Claim.ValidUntilOngoing` records an explicit `"valid_until": null` (the spec's "still true"), and `Marshal` writes it back. Before, the null was dropped on parse, so a round trip turned "ongoing" into "unspecified".
+- `SpecVersion` constant ("0.1.0", from SPEC.md), documented as tested against spec commit `008bffe0a1797faad86c8f0d36ffa0c0939e8c74`.
+- `Claim.EffectiveConfidence()` and `Document.EffectiveEvidence(claim)` apply the spec defaults (`high`; `authority.primary_sources`).
+- `Client.MaxBodyBytes` and `DefaultMaxBodyBytes` (1 MiB) cap the fetched body; larger responses fail with `ErrResponseTooLarge`. A negative value or `math.MaxInt64` disables the cap. The spec sets no limit; this guards against unbounded reads.
+- Conformance suite: the spec's three canonical examples are vendored in `testdata/spec/` and must parse, validate and round-trip. 36 negative cases break one rule each. `TestSpecExamplesMatchUpstream` compares the copies with a spec checkout when `AEO_SPEC_DIR` is set.
+
+### Changed
+- `FetchWellKnown` applies the SPEC.md 3.2 redirect rule: it follows at most one 301 or 302 redirect, to the same origin only, and fails with `ErrRedirectRejected` otherwise. Go's default client followed up to 10 redirects to any origin. A `CheckRedirect` set on a caller's `http.Client` still runs after the SDK check, and the caller's client is not modified.
+- `WellKnownURL` keeps only the scheme and host of an absolute origin URL, so `https://example.com/blog/` resolves to `https://example.com/.well-known/aeo.json` (RFC 8615 places well-known URIs at the origin root). Userinfo is dropped too: `https://user:pass@host` used to be requested with those credentials sent as HTTP Basic auth. Input without a scheme keeps the old behavior.
+- `ParseDocument` rejects data after the JSON document. It used to read the first JSON value and ignore the rest.
+- `ParseDocument` rejects member names whose spelling differs from the spec only in case, such as `"CLAIMS"` or `"Answer_Constraints"`, at any level except inside a claim `value`. Go's `encoding/json` matches field names case-insensitively and `DisallowUnknownFields` does not catch variants, so those keys were decoded into the real fields and skipped the checks that `Validate` makes on the raw JSON.
+
+### Fixed
+- `SDKVersion` now reports "0.3.0". It still said "0.1.0" in the v0.2.0 release.
+
+## [0.2.0] - 2026-05-13
 
 ### Released
 - Shipped **aeo-sdk-go** as a public artifact for teams dealing with answer-engine visibility.
@@ -14,7 +34,7 @@ All notable changes to this project are documented here.
 - They still left out a review layer that connected technical content hygiene with answer readiness and citation potential.
 - This release made the repo read like an operational capability rather than a narrow technical demo.
 
-## [0.1.0] - 2026-03-14
+## [0.1.0] - 2026-05-12
 
 ### Shipped
 - Cut the first coherent internal version of **aeo-sdk-go** with stable domain objects, review surfaces, and decision outputs.

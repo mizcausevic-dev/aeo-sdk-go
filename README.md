@@ -35,6 +35,11 @@ func main() {
     fmt.Println(doc.ClaimIDs())                               // [current-role location ...]
     fmt.Println(doc.FindClaim("years-experience").Value)      // 30
 
+    // Check the schema rules (required members, enums, formats, patterns)
+    if err := doc.Validate(); err != nil {
+        log.Fatal(err) // *aeo.ValidationError lists every issue with its JSON path
+    }
+
     // Parse from bytes
     doc2, _ := aeo.ParseDocumentString(`{"aeo_version":"0.1", ...}`)
 
@@ -49,19 +54,26 @@ func main() {
 
 ## What it does
 
-- **Parse** — `ParseDocument(bytes)`, `ParseDocumentString(s)`, `LoadDocument(path)` — all use `json.DisallowUnknownFields` for strict conformance
-- **Build** — `Document`, `Entity`, `Authority`, `Claim`, `Verification`, `CitationPreferences`, `AnswerConstraints`, `Audit` are all exported struct types with proper JSON tags
-- **Serialize** — `doc.Marshal()` returns pretty-printed JSON
-- **Fetch** — `aeo.FetchWellKnown(origin)` does HTTP discovery against `/.well-known/aeo.json` with `Accept: application/aeo+json, application/json`. Custom `Client` lets you bring your own `*http.Client` and pass a `context.Context`.
-- **Query** — `doc.ClaimIDs()` and `doc.FindClaim(id)` helpers
+- **Parse**: `ParseDocument(bytes)`, `ParseDocumentString(s)`, `LoadDocument(path)`. All use `json.DisallowUnknownFields` and reject data after the JSON document
+- **Validate**: `doc.Validate()` checks every rule in `aeo.schema.json` (required members, `aeo_version` const, enums, `uri` and `date` formats, the claim ID pattern, `minItems` / `minLength` / `minimum`, the conditional audit fields) plus claim ID uniqueness from SPEC.md 4.4. It returns a `*ValidationError` listing each issue with its JSON path. For parsed documents it also catches what Go's decoder hides: a claim missing `value` or `predicate`, a `null` where the schema forbids it, and `freshness_window_days: 0`.
+- **Build**: `Document`, `Entity`, `Authority`, `Claim`, `Verification`, `CitationPreferences`, `AnswerConstraints`, `Audit` are all exported struct types with proper JSON tags
+- **Serialize**: `doc.Marshal()` returns pretty-printed JSON. `"valid_until": null` (ongoing) survives a parse and marshal round trip via `Claim.ValidUntilOngoing`.
+- **Fetch**: `aeo.FetchWellKnown(origin)` does HTTP discovery against `/.well-known/aeo.json` at the origin root with `Accept: application/aeo+json, application/json`. Either response media type is accepted. Redirects follow SPEC.md 3.2: at most one 301 or 302, same origin only; anything else fails with `ErrRedirectRejected`. Response bodies are capped at 1 MiB by default (`Client.MaxBodyBytes`). Custom `Client` lets you bring your own `*http.Client` and pass a `context.Context`. `FetchWellKnown` does not block private, loopback or link-local addresses; a server that fetches origins supplied by untrusted users needs its own guard, for example a `net.Dialer` `Control` hook on the `http.Client` it passes in.
+- **Query**: `doc.ClaimIDs()`, `doc.FindClaim(id)`, and the spec defaults `claim.EffectiveConfidence()` (absent means `high`) and `doc.EffectiveEvidence(claim)` (absent means `authority.primary_sources`)
+
+## Spec compatibility
+
+Implements AEO Protocol spec version **0.1.0** (`aeo.SpecVersion`, documents with `aeo_version` "0.1"), tested against [aeo-protocol-spec@008bffe](https://github.com/mizcausevic-dev/aeo-protocol-spec/tree/008bffe0a1797faad86c8f0d36ffa0c0939e8c74).
+
+**Conformance suite.** The spec's canonical examples are vendored unmodified in [`testdata/spec/`](testdata/spec/) (source commit and MIT license noted in its README). `go test` parses and validates each one, requires it to pass, and checks that a marshal round trip keeps its meaning. `validate_test.go` adds 36 negative cases, each a spec example broken in one rule (schema, or claim ID uniqueness from SPEC.md), and asserts `Validate` reports it at the right path. To check the vendored copies against a newer spec checkout: `AEO_SPEC_DIR=/path/to/aeo-protocol-spec go test -run TestSpecExamplesMatchUpstream ./...`
 
 ## Conformance
 
-Supports the AEO Protocol at **conformance Level 1 (Declare)**. Signature verification (L2) and audit-endpoint posting (L3) deferred to v0.2.
+Supports the AEO Protocol at **conformance Level 1 (Declare)**. `Validate` checks that Level 2 and Level 3 audit fields are present and well formed; it does not verify the detached JWS (Level 2) or post audit reports (Level 3).
 
 ## Dependencies
 
-None. Uses only the standard library: `encoding/json`, `net/http`, `context`, `io`.
+None. Uses only the standard library: `encoding/json`, `net/http`, `net/url`, `context`, `io`, `regexp`, `time`.
 
 ## Development
 
