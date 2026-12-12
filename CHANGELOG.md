@@ -22,7 +22,7 @@ All notable changes to this project are documented here.
 ### Fixed
 - `SDKVersion` now reports "0.3.0". It still said "0.1.0" in the v0.2.0 release.
 
-## [0.2.0] - 2026-05-12
+## [0.2.0] - 2026-05-13
 
 ### Released
 - Shipped **aeo-sdk-go** as a public artifact for teams dealing with answer-engine visibility.
@@ -34,7 +34,7 @@ All notable changes to this project are documented here.
 - They still left out a review layer that connected technical content hygiene with answer readiness and citation potential.
 - This release made the repo read like an operational capability rather than a narrow technical demo.
 
-## [0.1.0] - 2026-03-14
+## [0.1.0] - 2026-05-12
 
 ### Shipped
 - Cut the first coherent internal version of **aeo-sdk-go** with stable domain objects, review surfaces, and decision outputs.
