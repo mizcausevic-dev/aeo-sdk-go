@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"net/url"
 	"strings"
@@ -38,7 +39,7 @@ var ErrRedirectRejected = errors.New("aeo: redirect rejected")
 // WellKnownURL returns the canonical well-known URL for the given origin.
 // For an absolute URL, only the scheme and host (with port) are kept, so the
 // declaration is always looked up at the root of the origin as RFC 8615
-// requires; any path, query or fragment is dropped. Other input keeps the
+// requires; any userinfo, path, query or fragment is dropped. Other input keeps the
 // earlier behavior: trailing slashes are stripped and the path is appended.
 func WellKnownURL(origin string) string {
 	if u, err := url.Parse(origin); err == nil && u.Scheme != "" && u.Host != "" {
@@ -55,7 +56,8 @@ type Client struct {
 	HTTPClient *http.Client
 
 	// MaxBodyBytes caps the response body size. Zero means
-	// DefaultMaxBodyBytes; a negative value disables the cap.
+	// DefaultMaxBodyBytes; a negative value or math.MaxInt64 disables the
+	// cap.
 	MaxBodyBytes int64
 }
 
@@ -102,6 +104,9 @@ func (c *Client) FetchWellKnown(ctx context.Context, origin string) (*Document, 
 	limit := c.MaxBodyBytes
 	if limit == 0 {
 		limit = DefaultMaxBodyBytes
+	}
+	if limit == math.MaxInt64 {
+		limit = -1 // limit+1 would overflow; no body can reach this size anyway
 	}
 	var reader io.Reader = resp.Body
 	if limit > 0 {

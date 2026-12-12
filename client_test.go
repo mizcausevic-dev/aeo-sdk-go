@@ -3,6 +3,7 @@ package aeo
 import (
 	"context"
 	"errors"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -94,7 +95,8 @@ func TestWellKnownURL_UsesOriginRoot(t *testing.T) {
 		{"https://example.com/blog/", "https://example.com/.well-known/aeo.json"},
 		{"https://example.com:8443/a?b=c#d", "https://example.com:8443/.well-known/aeo.json"},
 		{"HTTPS://Example.com", "https://Example.com/.well-known/aeo.json"},
-		{"example.com", "example.com/.well-known/aeo.json"}, // not absolute: earlier behavior kept
+		{"https://user:secret@example.com/", "https://example.com/.well-known/aeo.json"}, // userinfo dropped
+		{"example.com", "example.com/.well-known/aeo.json"},                              // not absolute: earlier behavior kept
 	}
 	for _, c := range cases {
 		if got := WellKnownURL(c.in); got != c.want {
@@ -208,6 +210,14 @@ func TestFetchWellKnown_BodyLimit(t *testing.T) {
 	exact := &Client{MaxBodyBytes: int64(len(minimalDoc))}
 	if _, err := exact.FetchWellKnown(context.Background(), srv.URL); err != nil {
 		t.Errorf("body of exactly MaxBodyBytes should pass: %v", err)
+	}
+	huge := &Client{MaxBodyBytes: math.MaxInt64} // limit+1 would overflow
+	if _, err := huge.FetchWellKnown(context.Background(), srv.URL); err != nil {
+		t.Errorf("MaxBodyBytes math.MaxInt64: %v", err)
+	}
+	nearMax := &Client{MaxBodyBytes: math.MaxInt64 - 1}
+	if _, err := nearMax.FetchWellKnown(context.Background(), srv.URL); err != nil {
+		t.Errorf("MaxBodyBytes math.MaxInt64-1: %v", err)
 	}
 	unlimited := &Client{MaxBodyBytes: -1}
 	if _, err := unlimited.FetchWellKnown(context.Background(), srv.URL); err != nil {

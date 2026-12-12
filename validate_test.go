@@ -245,3 +245,65 @@ func TestEffectiveDefaults(t *testing.T) {
 		t.Error("explicit confidence should be kept")
 	}
 }
+
+// TestParseDocument_RejectsCaseVariantMemberNames covers encoding/json's
+// case-insensitive field matching: a key like "CLAIMS" would otherwise fill
+// Claims while the exact-name raw checks never saw it.
+func TestParseDocument_RejectsCaseVariantMemberNames(t *testing.T) {
+	cases := []struct {
+		name   string
+		mutate func(m jsonObj)
+		want   string
+	}{
+		{"top-level CLAIMS", func(m jsonObj) {
+			m["CLAIMS"] = []interface{}{jsonObj{"id": "ab"}}
+			delete(m, "claims")
+		}, `"CLAIMS" at top level`},
+		{"top-level Answer_Constraints", func(m jsonObj) {
+			m["Answer_Constraints"] = jsonObj{"freshness_window_days": 0}
+			delete(m, "answer_constraints")
+		}, `"Answer_Constraints" at top level`},
+		{"nested entity Name", func(m jsonObj) {
+			e := obj(m, "entity")
+			e["Name"] = e["name"]
+			delete(e, "name")
+		}, `"Name" at entity`},
+		{"claim Value", func(m jsonObj) {
+			c := claim(m, 2)
+			c["VALUE"] = c["value"]
+			delete(c, "value")
+		}, `"VALUE" at claims[2]`},
+		{"verification Proof_URI", func(m jsonObj) {
+			obj(m, "authority")["verifications"].([]interface{})[0].(jsonObj)["Proof_URI"] = "https://example.com/p"
+		}, `"Proof_URI" at authority.verifications[0]`},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			m := loadSpecTree(t, "aeo-person.json")
+			tc.mutate(m)
+			raw, _ := json.Marshal(m)
+			_, err := ParseDocument(raw)
+			if err == nil {
+				t.Fatal("expected parse error for case-variant member name")
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Errorf("error %q does not mention %s", err, tc.want)
+			}
+		})
+	}
+}
+
+// Keys inside a claim value are free-form and must not be checked.
+func TestParseDocument_AllowsAnyKeysInClaimValue(t *testing.T) {
+	m := loadSpecTree(t, "aeo-person.json")
+	claim(m, 1)["value"] = jsonObj{"AddressLocality": "Cambridge", "Claims": []interface{}{1}}
+	raw, _ := json.Marshal(m)
+	doc, err := ParseDocument(raw)
+	if err != nil {
+		t.Fatalf("parse: %v", err)
+	}
+	if err := doc.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+}

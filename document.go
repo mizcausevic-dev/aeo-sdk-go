@@ -11,7 +11,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"reflect"
 	"strconv"
+	"strings"
 )
 
 // ProtocolVersion is the AEO Protocol version this SDK targets. It is the
@@ -217,8 +219,81 @@ func ParseDocument(raw []byte) (*Document, error) {
 	if err := tdec.Decode(&tree); err != nil {
 		return nil, fmt.Errorf("aeo: parse document: %w", err)
 	}
+	// encoding/json matches member names case-insensitively, and
+	// DisallowUnknownFields does not reject a case variant such as "CLAIMS".
+	// The schema's member names are exact (additionalProperties: false), so
+	// a variant is an unknown member and is rejected here, like any other
+	// unknown field. This also keeps the exact-name lookups in inspectRaw
+	// sound.
+	if err := checkMemberNames("", tree, reflect.TypeOf(d)); err != nil {
+		return nil, err
+	}
 	d.raw = inspectRaw(tree, &d)
 	return &d, nil
+}
+
+// checkMemberNames walks the untyped tree alongside the Go type it was
+// decoded into and returns an error for any object key whose exact spelling
+// is not a JSON member name of that type. Member names are read from the
+// struct tags, so the check follows the types. claims[*].value (an
+// interface{}) holds arbitrary JSON and is not checked.
+func checkMemberNames(path string, v interface{}, t reflect.Type) error {
+	for t.Kind() == reflect.Ptr {
+		t = t.Elem()
+	}
+	switch t.Kind() {
+	case reflect.Struct:
+		obj, ok := v.(map[string]interface{})
+		if !ok {
+			return nil // null or a shape the typed decode already accepted
+		}
+		fields := jsonFields(t)
+		for key, child := range obj {
+			ft, known := fields[key]
+			if !known {
+				where := path
+				if where == "" {
+					where = "top level"
+				}
+				return fmt.Errorf("aeo: parse document: unknown field %q at %s (member names are case-sensitive)", key, where)
+			}
+			childPath := key
+			if path != "" {
+				childPath = path + "." + key
+			}
+			if err := checkMemberNames(childPath, child, ft); err != nil {
+				return err
+			}
+		}
+	case reflect.Slice:
+		arr, ok := v.([]interface{})
+		if !ok {
+			return nil
+		}
+		for i, child := range arr {
+			if err := checkMemberNames(path+"["+strconv.Itoa(i)+"]", child, t.Elem()); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// jsonFields maps the JSON member names of struct type t to their Go types.
+func jsonFields(t reflect.Type) map[string]reflect.Type {
+	out := make(map[string]reflect.Type, t.NumField())
+	for i := 0; i < t.NumField(); i++ {
+		f := t.Field(i)
+		if !f.IsExported() {
+			continue
+		}
+		name, _, _ := strings.Cut(f.Tag.Get("json"), ",")
+		if name == "-" || name == "" {
+			continue
+		}
+		out[name] = f.Type
+	}
+	return out
 }
 
 // expectEOF reports an error if the decoder has anything left but whitespace.
