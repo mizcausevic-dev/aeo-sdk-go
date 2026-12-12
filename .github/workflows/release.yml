@@ -1,9 +1,14 @@
 name: Release
 
 # Fires on a semver tag. The Go module proxy at proxy.golang.org auto-indexes
-# any public Git repo with a semver tag — no token, no upload step. This
-# workflow simply warms the proxy, verifies it sees the new version, and
-# creates a GitHub Release pointing at the CHANGELOG.
+# any public Git repo with a semver tag; there is no token and no upload step.
+# This workflow first checks the tag (on main, version matches SDKVersion,
+# vet and tests pass), then warms the proxy, verifies it sees the new version,
+# and creates a GitHub Release pointing at the CHANGELOG.
+#
+# The guards below stop the GitHub Release only. The proxy can index the tag
+# as soon as it is pushed, whatever this workflow concludes, and Go tags are
+# permanent. The human pre-tag check is the real control.
 
 on:
   push:
@@ -17,10 +22,49 @@ jobs:
   release:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Guard - tag commit is on main
+        run: |
+          set -euo pipefail
+          # Public repo: an unauthenticated fetch works without the persisted credential.
+          git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+          TAG_COMMIT=$(git rev-parse "refs/tags/${GITHUB_REF_NAME}^{commit}")
+          if ! git merge-base --is-ancestor "$TAG_COMMIT" origin/main; then
+            echo "::error::Tag ${GITHUB_REF_NAME} (${TAG_COMMIT}) is not an ancestor of origin/main."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} (${TAG_COMMIT}) is on origin/main."
+
+      - name: Guard - tag matches SDKVersion
+        run: |
+          set -euo pipefail
+          MATCHES=$(grep -cE '^const SDKVersion = "[^"]+"' document.go || true)
+          if [ "$MATCHES" != "1" ]; then
+            echo "::error::Expected exactly one SDKVersion constant in document.go, found ${MATCHES}."
+            exit 1
+          fi
+          SDK_VERSION=$(grep -E '^const SDKVersion = "[^"]+"' document.go | sed -E 's/^const SDKVersion = "([^"]+)".*/\1/')
+          TAG_VERSION="${GITHUB_REF_NAME#v}"
+          if [ "$TAG_VERSION" != "$SDK_VERSION" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match SDKVersion \"${SDK_VERSION}\" in document.go."
+            exit 1
+          fi
+          echo "Tag ${GITHUB_REF_NAME} matches SDKVersion \"${SDK_VERSION}\"."
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.22"
+
+      - name: Guard - go vet
+        run: go vet ./...
+
+      - name: Guard - go test
+        run: go test ./...
+
       - name: Warm the Go module proxy
         run: |
           MODULE=$(head -1 go.mod | awk '{print $2}')
@@ -40,8 +84,10 @@ jobs:
           echo "::warning::Proxy did not confirm within 5 attempts; the version may still appear shortly."
 
       - name: Create GitHub Release
+        # Authenticates with GH_TOKEN below; checkout persists no git credential.
         run: |
           gh release create "${GITHUB_REF_NAME}" \
+            --repo "${GITHUB_REPOSITORY}" \
             --title "${GITHUB_REF_NAME}" \
             --notes "See [CHANGELOG.md](https://github.com/${GITHUB_REPOSITORY}/blob/${GITHUB_REF_NAME}/CHANGELOG.md). Install via \`go get github.com/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}\`."
         env:
