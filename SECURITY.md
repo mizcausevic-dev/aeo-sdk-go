@@ -28,7 +28,7 @@ Reports are acknowledged as soon as practical, fixed in a new release, and discl
 
 What this repository has today:
 
-- CI (`.github/workflows/ci.yml`) runs `go vet` and `go test -race` on every push and pull request, including the spec conformance suite
+- CI (`.github/workflows/ci.yml`) runs `go vet` and `go test -race` on every push to `main` and every pull request to `main`, including the spec conformance suite
 - CodeQL (`.github/workflows/codeql.yml`) analyzes the Go code
 - GitHub Actions in all workflows are pinned to full commit SHAs, and checkout steps do not persist credentials
 - the release workflow (`.github/workflows/release.yml`) runs in the `release` environment, which only `v*` tags may deploy to, and checks that the tag is on `main`, matches `SDKVersion` and passes `go vet` and `go test` before it creates a GitHub Release
