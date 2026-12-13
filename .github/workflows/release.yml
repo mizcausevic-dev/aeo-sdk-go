@@ -60,6 +60,8 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version: "1.22"
+          # No cache in the job that holds contents: write (no restore from a poisonable cache).
+          cache: false
 
       - name: Guard - go vet
         run: go vet ./...
