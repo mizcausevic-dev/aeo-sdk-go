@@ -7,6 +7,11 @@ All notable changes to this project are documented here.
 ### Changed
 - The release workflow job now runs in the `release` environment, which only `v*` tags may deploy to.
 - CI hardening, no change to the module's code or API. Every GitHub Action in `ci.yml`, `codeql.yml` and `release.yml` is pinned to a full commit SHA with its version in a comment, on the same major versions as before. Checkout steps set `persist-credentials: false`; `gh release create` authenticates through `GH_TOKEN`.
+- The pinned actions are upgraded to their current major releases, still pinned to full commit SHAs with `# vX.Y.Z` comments. The release workflow's guards, `environment: release` and permissions are unchanged.
+  - `actions/checkout` in `ci.yml` and `release.yml`: `v6.1.0` (`d23441a48e516b6c34aea4fa41551a30e30af803`) -> `v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`)
+  - `actions/checkout` in `codeql.yml`: `v4.4.0` (`11d5960a326750d5838078e36cf38b85af677262`) -> `v7.0.1` (`3d3c42e5aac5ba805825da76410c181273ba90b1`)
+  - `actions/setup-go` in `ci.yml` and `release.yml`: `v5.6.0` (`40f1582b2485089dde7abd97c1529aa768e1baff`) -> `v7.1.0` (`d8cbb8045d7f43706b9177cceb36c1f91a6644d5`)
+  - `github/codeql-action/init`, `autobuild`, `analyze`: `v3.39.6` (`bd1677e6543e453c6fa94c1e3b3227af5a7d69d6`) -> `v4.39.6` (`819595899d1cfe1cc8699600736abce75d59edb3`)
 - The release workflow now checks the tag before it warms the proxy or creates a GitHub Release: the tagged commit must be an ancestor of `origin/main`, the tag without its `v` must equal `SDKVersion` in `document.go`, and `go vet ./...` and `go test ./...` must pass at the tagged commit. These checks stop the GitHub Release only. The Go module proxy can index a pushed tag regardless, so the pre-tag check stays the real control.
 
 ## [0.3.0] - 2026-12-12
