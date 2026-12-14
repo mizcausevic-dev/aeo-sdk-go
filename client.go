@@ -120,7 +120,7 @@ func (c *Client) FetchWellKnown(ctx context.Context, origin string) (*Document, 
 		return nil, fmt.Errorf("%w: more than %d bytes from %s", ErrResponseTooLarge, limit, wellKnown)
 	}
 
-	return ParseDocument(body)
+	return parseDocument(body)
 }
 
 // specRedirectPolicy enforces SPEC.md section 3.2: a consumer may follow a

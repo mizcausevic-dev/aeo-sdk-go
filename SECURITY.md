@@ -2,7 +2,7 @@
 
 `aeo-sdk-go` parses, validates and fetches AEO Protocol declaration documents. It uses only the Go standard library. Parsing is strict: unknown or case-variant member names and trailing data after the JSON document are rejected. `FetchWellKnown` makes one HTTP GET to `/.well-known/aeo.json` at the origin you pass, follows at most one same-origin 301 or 302 redirect (SPEC.md 3.2), and caps the response body at 1 MiB by default (`DefaultMaxBodyBytes`, overridable through `Client.MaxBodyBytes`).
 
-`FetchWellKnown` does not block private, loopback or link-local addresses. If your service fetches origins supplied by untrusted users, add your own guard, for example a `net.Dialer` `Control` hook on the `http.Client` you pass in. That is a documented limit of the SDK, not a vulnerability in itself.
+The default client retains support for HTTP and private hosts for trusted origins. For untrusted public origins use `PublicClient()`. It requires HTTPS and JSON media types, bypasses proxy settings and checks each resolved socket destination against private and special-use networks. Retain egress controls and a business-specific hostname allowlist. The SDK does not know your internal public ranges. Use a patched Go toolchain such as 1.27.5 or later for deployments.
 
 ## Supported Versions
 
