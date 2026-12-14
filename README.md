@@ -9,7 +9,7 @@ Go SDK for the [AEO Protocol v0.1](https://github.com/mizcausevic-dev/aeo-protoc
 ## Install
 
 ```bash
-go get github.com/mizcausevic-dev/aeo-sdk-go
+go get github.com/mizcausevic-dev/aeo-sdk-go@v0.4.0
 ```
 
 ## Quickstart
