@@ -14,6 +14,7 @@ import (
 	"reflect"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 )
 
 // ProtocolVersion is the AEO Protocol version this SDK targets. It is the
@@ -200,6 +201,22 @@ type rawFacts struct {
 // result to check the schema rules (required members, enums, formats,
 // patterns, conditional audit fields).
 func ParseDocument(raw []byte) (*Document, error) {
+	if int64(len(raw)) > DefaultMaxBodyBytes {
+		return nil, ErrResponseTooLarge
+	}
+	return parseDocument(raw)
+}
+
+// The HTTP client already enforced its caller-configured size policy.
+func parseDocument(raw []byte) (*Document, error) {
+	if !utf8.Valid(raw) {
+		return nil, errors.New("aeo: invalid UTF-8")
+	}
+	keys := json.NewDecoder(bytes.NewReader(raw))
+	keys.UseNumber()
+	if err := checkObjectKeys(keys, 0); err != nil {
+		return nil, fmt.Errorf("aeo: parse document: %w", err)
+	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	var d Document
@@ -390,7 +407,12 @@ func ParseDocumentString(raw string) (*Document, error) {
 
 // LoadDocument reads and parses a document from a file path.
 func LoadDocument(path string) (*Document, error) {
-	data, err := os.ReadFile(path)
+	file, err := os.Open(path)
+	if err != nil {
+		return nil, fmt.Errorf("aeo: open document: %w", err)
+	}
+	defer file.Close()
+	data, err := io.ReadAll(io.LimitReader(file, DefaultMaxBodyBytes+1))
 	if err != nil {
 		return nil, fmt.Errorf("aeo: read %s: %w", path, err)
 	}
@@ -428,4 +450,42 @@ func (d *Document) FindClaim(id string) *Claim {
 		}
 	}
 	return nil
+}
+
+// Decode keys before comparison so escaped and literal spellings collide.
+// Include arbitrary objects stored in claim values.
+func checkObjectKeys(dec *json.Decoder, depth int) error {
+	if depth > 128 {
+		return errors.New("JSON nesting exceeds 128 levels")
+	}
+	tok, err := dec.Token()
+	if err != nil {
+		return err
+	}
+	delim, ok := tok.(json.Delim)
+	if !ok {
+		return nil
+	}
+	seen := make(map[string]struct{})
+	for dec.More() {
+		if delim == '{' {
+			key, err := dec.Token()
+			if err != nil {
+				return err
+			}
+			name, ok := key.(string)
+			if !ok {
+				return errors.New("invalid JSON member")
+			}
+			if _, exists := seen[name]; exists {
+				return errors.New("duplicate JSON member")
+			}
+			seen[name] = struct{}{}
+		}
+		if err := checkObjectKeys(dec, depth+1); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
 }

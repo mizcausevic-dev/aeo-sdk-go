@@ -57,7 +57,15 @@ var claimIDPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*[a-z0-9]$`)
 // Validate checks the presence and shape of audit fields. It does not verify
 // signatures or contact audit endpoints.
 func (d *Document) Validate() error {
-	v := &validator{}
+	return d.validate(false)
+}
+
+// ValidateHTTPS additionally requires credential-free HTTPS URLs in all URI
+// fields. It does not dereference, verify or establish trust in those URLs.
+func (d *Document) ValidateHTTPS() error { return d.validate(true) }
+
+func (d *Document) validate(httpsOnly bool) error {
+	v := &validator{httpsOnly: httpsOnly}
 
 	if d.AEOVersion != ProtocolVersion {
 		v.addf("aeo_version", "must be %q, got %q", ProtocolVersion, d.AEOVersion)
@@ -179,7 +187,8 @@ func (d *Document) Validate() error {
 }
 
 type validator struct {
-	issues []ValidationIssue
+	httpsOnly bool
+	issues    []ValidationIssue
 }
 
 func (v *validator) add(path, msg string) {
@@ -201,6 +210,11 @@ func (v *validator) uri(path, s string, required bool) {
 	}
 	if !isAbsoluteURI(s) {
 		v.addf(path, "must be an absolute URI, got %q", s)
+	} else if v.httpsOnly {
+		u, _ := url.Parse(s)
+		if u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
+			v.add(path, "must be an HTTPS link without credentials")
+		}
 	}
 }
 
