@@ -2,7 +2,15 @@
 
 All notable changes to this project are documented here.
 
-## [Unreleased]
+## [0.4.0] - 2026-12-13
+
+### Added
+- Use `PublicClient()` for untrusted origins. It requires HTTPS, a public network destination and JSON responses. The default client remains available for trusted networks.
+- Call `Document.ValidateHTTPS()` to restrict web links.
+
+### Migration
+- Parsing rejects duplicate members, invalid UTF-8 and nesting deeper than 128 levels. Direct document and file parsing have a 1 MiB input limit.
+- CI and release verification include Go 1.27.5. Build consumers with a patched toolchain.
 
 ### Changed
 - The release workflow job now runs in the `release` environment, which only `v*` tags may deploy to.

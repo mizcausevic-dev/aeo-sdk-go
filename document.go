@@ -30,7 +30,7 @@ const ProtocolVersion = "0.1"
 const SpecVersion = "0.1.0"
 
 // SDKVersion is the version of this SDK module.
-const SDKVersion = "0.3.0"
+const SDKVersion = "0.4.0"
 
 // EntityType enumerates the entity kinds the AEO Protocol defines.
 type EntityType string
